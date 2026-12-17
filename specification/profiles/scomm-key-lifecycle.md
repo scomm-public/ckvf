@@ -69,19 +69,23 @@ status change a person makes in the payload extension
 | Field | Rule |
 | --- | --- |
 | `status` | The status the change set: `active`, `retired`, or `revoked` |
-| `hlc` | Hybrid logical clock time: RFC 3339 UTC with milliseconds, `/`, and a 4-digit decimal counter, for example `2026-12-17T10:42:07.123Z/0003` |
+| `time_ms` | Integer, milliseconds since the Unix epoch (UTC), as JavaScript `Date.now()` and Dart `DateTime.millisecondsSinceEpoch` give it |
+| `counter` | Integer, 0 or more. Orders changes within one `time_ms` |
 | `device_id` | The writing device's id |
+
+For example: `{"status": "retired", "time_ms": 1797504127123, "counter": 0, "device_id": "18c2f0a9d1"}`.
 
 The stamp sits in the payload, so it is sealed under the VEK and covered by
 the generation's MSK signature. It is the authorized operation that
 [SPEC.md](../SPEC.md) §12.3 requires before status may be lowered.
 
-Clock. Each device keeps the highest `hlc` it has written or read. A new
-stamp takes the later of the device clock and that value; on an equal
-millisecond the counter goes up by one. Every merge raises the kept value
-to the highest stamp read. No server or time source is used.
+Clock. A merge keeps every stamp it reads, so the highest stamp in the
+vault is the latest time this device has seen. A new stamp takes
+`time_ms = max(device clock, highest time_ms in the vault)`. If that equals
+the highest `time_ms`, `counter` is one more than the highest counter at
+that time; otherwise it is 0. No server or time source is used.
 
-Order. Compare `hlc` time, then counter, then `device_id` as a byte string.
+Order. Compare `time_ms`, then `counter`, then `device_id` as a byte string.
 
 Merge, for a key that both sides hold:
 
