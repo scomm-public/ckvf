@@ -88,7 +88,9 @@ Revocation cannot erase a VEK or content key that the device already copied.
 ## 6. Lifecycle
 
 Follow [scomm-key-lifecycle.md](scomm-key-lifecycle.md). Sync MUST NOT apply
-a generation that lowers status severity or removes a tombstone.
+a generation that lowers status severity or removes a tombstone. The one
+exception is `retired` to `active` by a status stamp
+([scomm-key-lifecycle.md](scomm-key-lifecycle.md) §4.1).
 
 ## 7. Servers
 

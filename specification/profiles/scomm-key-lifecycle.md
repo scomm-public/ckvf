@@ -40,7 +40,8 @@ written by this profile. See [registries/extensions.md](../../registries/extensi
 
 ## 3. Projection rules
 
-- Merge severity stays `compromised > revoked > retired > active`.
+- Merge severity stays `compromised > revoked > retired > active`, except
+  between `active` and `retired` as §4.1 allows.
 - A reader projecting into SComm lifecycle MUST map `compromised` to
   `revoked` and reason `KEY_COMPROMISE`.
 - `retired` MUST NOT be presented as deleted.
@@ -54,9 +55,49 @@ written by this profile. See [registries/extensions.md](../../registries/extensi
 Synchronization MUST NOT apply an older generation in a way that:
 
 - changes `revoked` or `compromised` to `retired` or `active`;
-- changes `retired` to `active`;
+- changes `retired` to `active`, except by a status stamp as in §4.1;
 - removes a tombstone;
 - sets `private_key` from null back to bytes after `DELETE_PRIVATE_KEY`.
+
+### 4.1. Status stamps
+
+A person can put a retired key back in use. Severity alone would undo that
+on the next merge with an older copy. A SComm writer therefore records each
+status change a person makes in the payload extension
+`priv:scomm.status-clock`. Its `data` maps `absolute_key_id` to:
+
+| Field | Rule |
+| --- | --- |
+| `status` | The status the change set: `active`, `retired`, or `revoked` |
+| `hlc` | Hybrid logical clock time: RFC 3339 UTC with milliseconds, `/`, and a 4-digit decimal counter, for example `2026-12-17T10:42:07.123Z/0003` |
+| `device_id` | The writing device's id |
+
+The stamp sits in the payload, so it is sealed under the VEK and covered by
+the generation's MSK signature. It is the authorized operation that
+[SPEC.md](../SPEC.md) §12.3 requires before status may be lowered.
+
+Clock. Each device keeps the highest `hlc` it has written or read. A new
+stamp takes the later of the device clock and that value; on an equal
+millisecond the counter goes up by one. Every merge raises the kept value
+to the highest stamp read. No server or time source is used.
+
+Order. Compare `hlc` time, then counter, then `device_id` as a byte string.
+
+Merge, for a key that both sides hold:
+
+1. If either side is `revoked` or `compromised`, keep the greater severity.
+   A stamp never lowers these.
+2. Else, if both sides hold a stamp whose `status` equals that side's
+   record `status`, keep the status and stamp that order later.
+3. Else keep the greater severity, and the stamp of the side whose status
+   was kept, if it has one.
+
+A stamp whose `status` differs from its record is ignored. After the merge,
+a preferred key whose status is not `active` is dropped from
+`preferred_keys`. Imports of key files and backups do not write stamps and
+do not change the status of a key the vault already holds.
+
+A reader that does not know `priv:scomm.status-clock` merges by severity.
 
 A device-bound or external key (`std:key-custody`) is not destroyed merely
 because `private_key` is null. Destruction still requires a tombstone. See
